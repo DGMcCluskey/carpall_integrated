@@ -761,23 +761,33 @@ props = props.melt(id_vars = "labels", var_name = variable, value_name = "percen
 ```{python}
 import matplotlib.pyplot as plt
 
-fig = plt.figure(figsize=(10, 6))
+fig = plt.figure(figsize=(5, 5))
 
-(
+p = (
     so.Plot(props, x="labels", y="percent", color=variable)
-    .scale(color="tab20")
-    .add(so.Bar(), so.Stack())
-    .theme({
-        "axes.facecolor": "w",
-        "axes.edgecolor": "grey"})
-    .on(fig)
-    .plot()
+    .scale(color="RdBu_r")
+    .add(so.Bar(edgecolor="black", edgewidth=0.2), so.Stack())
+    .theme({"axes.facecolor": "w", "axes.edgecolor": "grey"})
 )
+
+p.on(fig).plot()
+
+for ax in fig.axes:
+    # Increase tick label font sizes
+    ax.tick_params(axis="x", labelsize=14)
+    ax.tick_params(axis="y", labelsize=14)
+
+    # Increase axis title font sizes
+    ax.xaxis.label.set_size(16)
+    ax.yaxis.label.set_size(16)
 
 for ax in fig.axes:
     ax.tick_params(axis="x", labelrotation=90)
 
-fig
+fig.savefig("label_time_proportions.png", dpi=300)
+
+from PIL import Image
+print(Image.open("label_time_proportions.png").size)
 ```
 
 # persistence score on annotated populations

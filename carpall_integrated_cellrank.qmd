@@ -41,8 +41,12 @@ carpall.obs["avg_pseudotime_scaled"] = (
 ```
 
 ```{python}
+plt.close("all")
 sc.pl.umap(carpall, color="avg_pseudotime_scaled", legend_loc="on data")
-carpall
+fig = plt.gcf()
+fig.set_size_inches(6, 6)  # width, height in inches
+fig.savefig("average_pseudotime_umap.png", dpi=300, bbox_inches="tight")
+plt.show()
 ```
 
 
@@ -54,7 +58,10 @@ pk.compute_transition_matrix(threshold_scheme="soft")
 ```
 
 ```{python}
-pk.plot_projection(basis="umap", recompute=True)
+pk.plot_projection(basis="umap", recompute=True, color="labels")
+
+for ax in plt.gcf().axes:
+    ax.grid(False)
 ```
 
 ```{python}
@@ -87,8 +94,8 @@ g.plot_macrostates(which="terminal", legend_loc="right", s=50)
 
 ```{python}
 plt.close("all")
-g.set_terminal_states(states=["Early: CD8 TCM/TEM", "Early: CD8 TEMRA", "Early: TEM/Exhausted", "Mid: CD8 TEM", "Mid: DN T", "Late: DN T"])
-g.plot_macrostates(which="terminal", legend_loc="right", s=50)
+g.set_terminal_states(states=["Early: CD8 TCM/TEM", "Early: CD8 TEMRA", "Mid: CD8 TEM", "Mid: DN T", "Late: DN T"])
+g.plot_macrostates(which="terminal", s=50)
 ```
 
 ```{python}
@@ -129,12 +136,32 @@ cr.pl.aggregate_fate_probabilities(
 ```
 
 ```{python}
-sc.tl.paga(carpall, groups = "labels")
+import matplotlib.pyplot as plt
+plt.close("all")
+sc.tl.paga(carpall, groups="labels")
+
 cr.pl.aggregate_fate_probabilities(
     carpall,
-    mode="paga",
-    lineages=["Late: DN T"],
-    cluster_key="labels")
+    mode="paga_pie",
+    lineages=["Late: DN T", "Early: CD8 TCM/TEM", "Mid: CD8 TEM"],
+    cluster_key="labels",
+    node_size_scale=6,
+    edge_width_scale=2,
+    figsize=(10, 10),
+    show=False
+)
+
+fig = plt.gcf()
+
+fig.set_size_inches(10, 10)
+
+plt.savefig(
+    "aggregate_fate_probabilities.png",
+    dpi=300,
+    bbox_inches="tight"
+)
+
+plt.show()
 ```
 
 ```{python}
@@ -142,7 +169,7 @@ plt.figure()
 cr.pl.aggregate_fate_probabilities(
     carpall,
     mode="heatmap",
-    lineages=["Early: CD8 TCM/TEM", "Early: CD8 TEMRA", "Early: TEM/Exhausted", "Mid: CD8 TEM", "Late: DN T"],
+    lineages=["Early: CD8 TCM/TEM", "Early: CD8 TEMRA", "Mid: CD8 TEM", "Late: DN T"],
     cluster_key="labels")
 
 plt.savefig("cellrank_fates_heatmap.png", dpi=300)
@@ -152,13 +179,13 @@ plt.savefig("cellrank_fates_heatmap.png", dpi=300)
 cr.pl.aggregate_fate_probabilities(
     carpall,
     mode="violin",
-    lineages=["Mid: CD8 TEM"],
-    cluster_key="labels")
+    lineages=["Late: DN T"],
+    cluster_key="labels", size = 0)
 ```
 
 ```{python}
 # compute driver genes
-early_driver_df = g.compute_lineage_drivers(lineages=["Early: CD8 TCM/TEM", "Early: CD8 TEMRA", "Early: TEM/Exhausted", "Mid: CD8 TEM", "Late: DN T"],
+early_driver_df = g.compute_lineage_drivers(lineages=["Early: CD8 TCM/TEM", "Early: CD8 TEMRA", "Mid: CD8 TEM", "Late: DN T"],
 cluster_key="labels", clusters = ["Early: CD8 TCM"])
 
 
@@ -166,23 +193,7 @@ cluster_key="labels", clusters = ["Early: CD8 TCM"])
 carpall.var["mean expression"] = np.asarray(carpall.X.mean(axis=0)).flatten()
 ```
 
-```{python}
-# visualize in a scatter plot
-g.plot_lineage_drivers_correlation(
-    lineage_y="Late: DN T",
-    lineage_x="Early: CD8 TCM/TEM",
-    adjust_text=True,
-    color="mean expression",
-    #gene_sets = genes_oi,
-    legend_loc="none",
-    figsize=(5, 5),
-    dpi=150,
-    fontsize=9,
-    size=50,
-    cmap= "magma"
-)
-```
-
+# filter out lowly expressed and irrelevant driver genes
 ```{python}
 import pandas as pd
 
@@ -205,22 +216,21 @@ early_df_expr["log1p mean expression"] = np.log1p(early_df_expr["mean expression
 plt.close("all")
 fig, ax = plt.subplots(figsize=(6, 5))
 sc = ax.scatter(
-    x=early_df_expr["Late: DN T_1_corr"],
-    y=early_df_expr["Early: CD8 TCM_1_corr"],
+    x=early_df_expr["Late: DN T_corr"],
+    y=early_df_expr["Mid: CD8 TEM_corr"],
     c=early_df_expr["log1p mean expression"],
-    cmap="magma",
+    cmap="rocket_r",
     s=5,
     alpha=0.8,
 )
 fig.colorbar(sc, ax=ax, label="log1p(mean expression)")
 
-ax.axhline(y=0, color="red", linewidth=0.8, linestyle="--")  # geom_hline
-ax.axvline(x=0, color="red", linewidth=0.8, linestyle="--")  # geom_vline
-ax.set_xlabel("Correlation with DN T fate")
-ax.set_ylabel("Correlation with EM CD8+ T fate")
+ax.axhline(y=0, color="black", linewidth=0.8, linestyle="--")  # geom_hline
+ax.axvline(x=0, color="black", linewidth=0.8, linestyle="--")  # geom_vline
+ax.set_xlabel("Correlation with Late DN T fate")
+ax.set_ylabel("Correlation with Mid CD8 TEM fate")
 ax.set_title("Driver gene correlations (mean expression >= 0.1)")
-plt.tight_layout()
-plt.show()
+plt.tight_layout
 ```
 
 ```{python}
@@ -229,13 +239,36 @@ early_df_expr = early_df_expr.reset_index()
 
 ```{python}
 candidate_drivers = early_df_expr[
-    (early_df_expr["Late: DN T_1_corr"] > 0.4) &
-    (early_df_expr["Early: CD8 TCM_1_corr"] < -0.01)
+    (early_df_expr["Late: DN T_corr"] > 0.15) &
+    (early_df_expr["Mid: CD8 TEM_corr"] < -0.1)
 ]
 candidate_drivers = candidate_drivers.reset_index()
 candidate_names = list(candidate_drivers["index"])
 candidate_names
 ```
+
+```{python}
+plt.close("all")
+fig, ax = plt.subplots(figsize=(6, 5))
+sc = ax.scatter(
+    x=early_df_expr["Late: DN T_corr"],
+    y=early_df_expr["Mid: CD8 TEM_corr"],
+    c=early_df_expr["log1p mean expression"],
+    cmap="rocket_r",
+    s=5,
+    alpha=0.8,
+)
+fig.colorbar(sc, ax=ax, label="log1p(mean expression)")
+
+ax.axhline(y=-0.1, color="blue", linewidth=0.8, linestyle="--")  # geom_hline
+ax.axvline(x=0.15, color="blue", linewidth=0.8, linestyle="--")  # geom_vline
+ax.set_xlabel("Correlation with Late DN T fate")
+ax.set_ylabel("Correlation with Mid CD8 TEM fate")
+ax.set_title("Driver gene correlations (mean expression >= 0.1)")
+plt.tight_layout
+```
+
+
 
 # correlate driver gene expression with fate decision of cells
 
