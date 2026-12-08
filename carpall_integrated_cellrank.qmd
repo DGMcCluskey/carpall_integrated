@@ -136,24 +136,46 @@ cr.pl.aggregate_fate_probabilities(
 ```
 
 ```{python}
+cohort1 = carpall[carpall.obs["study"].isin(["carpall_one"])].copy()
+cohort3 = carpall[carpall.obs["study"].isin(["carpall_three"])].copy()
+```
+
+```{python}
+sc.tl.paga(cohort1, groups="labels")
+```
+
+```{python}
 import matplotlib.pyplot as plt
 plt.close("all")
-sc.tl.paga(carpall, groups="labels")
 
 cr.pl.aggregate_fate_probabilities(
     carpall,
     mode="paga_pie",
-    lineages=["Late: DN T", "Early: CD8 TCM/TEM", "Mid: CD8 TEM"],
+    lineages=["Late: DN T", "Early: CD8 TCM/TEM", "Mid: CD8 TEM", "Early: CD8 TEMRA", "Mid: DN T"],
     cluster_key="labels",
-    node_size_scale=6,
-    edge_width_scale=2,
+    node_size_scale=20,
+    edge_width_scale=1,
     figsize=(10, 10),
-    show=False
+    show=False,
+    text_kwds={
+        "ha": "center",     # text starts at the node center and extends right
+        "va": "bottom",   # text sits above the node center
+        "bbox": dict(facecolor="white", alpha=0.7, edgecolor="none", pad=1),
+    }
 )
 
 fig = plt.gcf()
 
 fig.set_size_inches(10, 10)
+
+ax = plt.gca()
+
+dx, dy = 0, 35   # 35 points up
+import matplotlib.transforms as mtransforms
+for t in ax.texts:
+    t.set_transform(
+        mtransforms.offset_copy(t.get_transform(), fig=fig, x=dx, y=dy, units="points")
+    )
 
 plt.savefig(
     "aggregate_fate_probabilities.png",
@@ -365,7 +387,12 @@ print(carpall.obs["most_likely_fate"].value_counts())
 ```
 
 ```{python}
+carpall.obs["most_likely_fate_prob"]
+```
+
+```{python}
 subset = carpall[carpall.obs["labels"].isin(["Early: CD8 TCM", "Early: TEM/Exhausted"])].copy()
+subset = subset[subset.obs["most_likely_fate_prob"] > 0.6].copy()
 ```
 
 ```{python}

@@ -855,6 +855,79 @@ plt.show()
 ```
 
 ```{python}
+# subset_search.py
+import itertools
+import numpy as np
+import pandas as pd
+from scipy import sparse
+import scanpy as sc
+
+# Assumes carpall is already loaded, e.g. carpall = sc.read_h5ad("carpall.h5ad")
+signature = persistence_score
+genes = [g for g in signature if g in carpall.var_names]
+missing = [g for g in signature if g not in carpall.var_names]
+print(f"Found {len(genes)} of {len(signature)} genes")
+if missing:
+    print("Missing:", missing)
+if len(genes) == 0:
+    raise SystemExit("No signature genes found in carpall.var_names")
+
+X = carpall[:, genes].X
+X = X.toarray() if sparse.issparse(X) else np.asarray(X)
+tp = carpall.obs["Timepoint_bin"].astype(str).to_numpy()
+groups = ["Product", "d14", "Early", "d150", "Mid", "Late"]
+
+# Mean expression per timepoint: shape (timepoints, genes)
+M = np.vstack([X[tp == g].mean(axis=0) for g in groups])
+late = groups.index("Late")
+others = [i for i, g in enumerate(groups) if g != "Late"]
+
+# Per-gene margin: Late minus the average of the other timepoints
+gene_margin = pd.Series(M[late] - M[others].mean(axis=0), index=genes)
+ranked = gene_margin.sort_values(ascending=False)
+print("\nPer-gene margins:")
+print(ranked.round(3))
+
+print("\nBest top-k sets by mean margin:")
+for k in range(1, len(genes) + 1):
+    top_k = ranked.index[:k].tolist()
+    print(k, round(ranked.iloc[:k].mean(), 3), top_k)
+
+def best_subset(k, chunk=200_000):
+    """Find the k-gene set where Late exceeds the highest other timepoint by the most."""
+    best_margin, best_genes = -np.inf, None
+    combos = itertools.combinations(range(len(genes)), k)
+    while True:
+        block = list(itertools.islice(combos, chunk))
+        if not block:
+            break
+        idx = np.array(block)
+        S = M[:, idx].mean(axis=2)                  # (timepoints, combos)
+        margin = S[late] - S[others].max(axis=0)
+        i = margin.argmax()
+        if margin[i] > best_margin:
+            best_margin, best_genes = margin[i], [genes[j] for j in idx[i]]
+    return best_margin, best_genes
+
+print("\nExhaustive search (Late vs highest other timepoint):")
+for k in range(3, min(9, len(genes) + 1)):
+    margin, subset = best_subset(k)
+    print(k, round(margin, 3), subset)
+```
+
+```{python}
+sc.tl.score_genes(carpall, gene_list = ["FXYD2", "GIMAP4", "HMOX1"], score_name="best_score")
+```
+
+```{python}
+sc.pl.violin(carpall, keys = "best_score", groupby = "Timepoint_bin", rotation = 90, size=0, palette = "RdBu", show=False)
+fig = plt.gcf()
+fig.set_size_inches(8, 4)  # width, height in inches
+fig.savefig("best_persistence_score_time_violins.png", dpi=300, bbox_inches="tight")
+plt.show()
+```
+
+```{python}
 import seaborn as sns
 import matplotlib.pyplot as plt
 
