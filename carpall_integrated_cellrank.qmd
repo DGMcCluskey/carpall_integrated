@@ -141,7 +141,7 @@ cohort3 = carpall[carpall.obs["study"].isin(["carpall_three"])].copy()
 ```
 
 ```{python}
-sc.tl.paga(cohort1, groups="labels")
+sc.tl.paga(carpall, groups="labels")
 ```
 
 ```{python}
@@ -208,7 +208,7 @@ cr.pl.aggregate_fate_probabilities(
 ```{python}
 # compute driver genes
 early_driver_df = g.compute_lineage_drivers(lineages=["Early: CD8 TCM/TEM", "Early: CD8 TEMRA", "Mid: CD8 TEM", "Late: DN T"],
-cluster_key="labels", clusters = ["Early: CD8 TCM"])
+cluster_key="labels", clusters = ["Early: CD8 TCM", "Early: TEM/Exhausted"])
 
 
 # compute mean gene expression across all cells
@@ -220,7 +220,8 @@ carpall.var["mean expression"] = np.asarray(carpall.X.mean(axis=0)).flatten()
 import pandas as pd
 
 # Regex matches gene names starting with MT-, RPL, RPS, MRPL, or MRPS (case-insensitive)
-pattern = r"^(?:MT-|M?RP[LS])"
+# and HLA genes
+pattern = r"^(?:MT-|M?RP[LS]|HLA-)"
 
 mask = ~early_driver_df.index.astype(str).str.contains(pattern, case=False, regex=True)
 early_driver_df_filtered = early_driver_df[mask]
@@ -262,7 +263,9 @@ early_df_expr = early_df_expr.reset_index()
 ```{python}
 candidate_drivers = early_df_expr[
     (early_df_expr["Late: DN T_corr"] > 0.1) &
-    (early_df_expr["Early: CD8 TCM/TEM_corr"] < -0.1)
+    (early_df_expr["Early: CD8 TCM/TEM_corr"] < -0.05) &
+    (early_df_expr["Mid: CD8 TEM_corr"] < -0.05) &
+    (early_df_expr["Early: CD8 TEMRA_corr"] < -0.05)
 ]
 candidate_drivers = candidate_drivers.reset_index()
 candidate_names = list(candidate_drivers["index"])
@@ -282,8 +285,8 @@ sc = ax.scatter(
 )
 fig.colorbar(sc, ax=ax, label="log1p(mean expression)")
 
-ax.axhline(y=-0.1, color="blue", linewidth=0.8, linestyle="--")  # geom_hline
-ax.axvline(x=0.1, color="blue", linewidth=0.8, linestyle="--")  # geom_vline
+ax.axhline(y=-0.15, color="blue", linewidth=0.8, linestyle="--")  # geom_hline
+ax.axvline(x=0.2, color="blue", linewidth=0.8, linestyle="--")  # geom_vline
 ax.set_xlabel("Correlation with Late DN T fate")
 ax.set_ylabel("Correlation with Early CD8 TCM/TEM")
 ax.set_title("Driver gene correlations (mean expression >= 0.1)")
@@ -291,7 +294,7 @@ plt.tight_layout
 ```
 
 ```{python}
-candidate_drivers.to_csv("EarlyCD8TCM_candidate_driver_genes.csv")
+candidate_drivers.to_csv("candidate_driver_genes.csv")
 ```
 
 # correlate driver gene expression with fate decision of cells
@@ -307,22 +310,28 @@ model = cr.models.GAM(carpall)
 ```
 
 ```{python}
-cr.pl.gene_trends(
-        carpall,
-        model=model,
-        genes=["ST8SIA1", "LAT", "GIMAP7", "GIMAP5", "GIMAP1", "SIT1", "UCP2", "GIMAP4", "CST7", "PMAIP1", "GBP1", "DENND2D", "S1PR4", "SESN3", "GPR183", "TSHR"],
-        same_plot=True,
-        ncols=4,
-        time_key="avg_pseudotime_scaled",
-        hide_cells=True,
-        data_key="X",
-        cell_color = "labels",
-        lineages=["Late: DN T", "Early: CD8 TCM/TEM", "Mid: CD8 TEM", "Early: CD8 TEMRA"]
-    )
+genes = candidate_drivers["index"].tolist()
 ```
 
 ```{python}
-dnt_drivers = g.compute_lineage_drivers(lineages="Late: DN T")
+from cellrank.models import Obs
+
+score = carpall.obs["persistence_score"].astype(float)
+carpall.obs["persistence_score_pos"] = score - score.min() + 1.0
+
+cr.pl.gene_trends(
+    carpall,
+    model=model,
+    signals=genes,
+    #signals=Obs("persistence_score_pos"),
+    same_plot=True,
+    ncols=4,
+    time_key="avg_pseudotime_scaled",
+    hide_cells=True,
+    data_key="X",
+    cell_color="labels",
+    lineages=["Late: DN T", "Early: CD8 TCM/TEM", "Mid: CD8 TEM", "Early: CD8 TEMRA"],
+)
 ```
 
 ```{python}
@@ -333,38 +342,11 @@ cr.pl.heatmap(
         cluster_key="labels",
         show_fate_probabilities=True,
         data_key="X",
-        genes=dnt_drivers.head(40).index,
-        time_key="avg_pseudotime_scaled",
-        figsize=(12, 10),
+        genes=genes,
+        time_key="timepoint_numeric",
+        #figsize=(12, 10),
         show_all_genes=True,
     )
-```
-
-```{python}
-cr.pl.cluster_trends(
-        carpall,
-        model=model,
-        lineage="Late: DN T",
-        data_key="X",
-        genes=carpall[:, carpall.var["highly_variable"]].var_names,
-        time_key="avg_pseudotime_scaled",
-        n_jobs=12,
-        backend="threading",
-        random_state=0,
-        recompute=True,
-        clustering_kwargs={"resolution": 0.2, "random_state": 0},
-        neighbors_kwargs={"random_state": 0},
-    )
-```
-
-```{python}
-early = carpall[carpall.obs["labels"] == "Early: CD8 TCM"].copy()
-
-fp = pd.DataFrame(
-    carpall.obsm["lineages_fwd"],
-    index=carpall.obs_names,
-    columns=g.terminal_states,   # confirm the column order
-).loc[early.obs_names]
 ```
 
 ```{python}
@@ -392,11 +374,77 @@ carpall.obs["most_likely_fate_prob"]
 
 ```{python}
 subset = carpall[carpall.obs["labels"].isin(["Early: CD8 TCM", "Early: TEM/Exhausted"])].copy()
-subset = subset[subset.obs["most_likely_fate_prob"] > 0.6].copy()
+subset = subset[subset.obs["most_likely_fate_prob"] > 0.7].copy()
 ```
 
 ```{python}
-plt.close("all")
-sc.pl.violin(subset, keys = ["GIMAP4", "GIMAP7"], groupby = "most_likely_fate", size = 0, rotation = 90)
+import matplotlib.pyplot as plt
+import scanpy as sc
+
+ncols = 4
+nrows = -(-len(genes) // ncols)   # ceiling division
+
+fig, axes = plt.subplots(nrows, ncols, figsize=(4 * ncols, 3.5 * nrows))
+axes = axes.flatten()
+
+for ax, key in zip(axes, genes):
+    sc.pl.violin(
+        subset,
+        keys=key,
+        groupby="most_likely_fate",
+        rotation=90,
+        size=0,
+        ax=ax,
+        show=False,
+    )
+    ax.set_title(key)
+
+for ax in axes[len(genes):]:   # hide any unused panels
+    ax.set_visible(False)
+
+plt.tight_layout()
+plt.savefig("violins_grid.png", dpi=300, bbox_inches="tight")
+plt.show()
 ```
+
+```{python}
+subset = carpall[carpall.obs["Timepoint_bin"].isin(["Early", "d14"])].copy()
+sc.pl.violin(subset, keys=genes, groupby="study", size=0)
+```
+
+```{python}
+fates = ["Late: DN T_corr", "Early: CD8 TCM/TEM_corr", "Mid: CD8 TEM_corr", "Early: CD8 TEMRA_corr"]
+late = "Late: DN T_corr"
+others = [f for f in fates if f != late]
+
+# Drivers: positive with Late, negative with every other fate
+drivers = early_df_expr.index[(early_df_expr[late] > 0.1) & (early_df_expr[others] < -0.05).all(axis=1)]
+print(len(drivers), "drivers")
+
+bg = early_df_expr.drop(index=drivers)
+```
+
+```{python}
+fig, ax = plt.subplots(figsize=(8, 6))
+x = np.arange(len(fates))
+
+for _, row in bg[fates].iterrows():
+    ax.plot(x, row.values, color="lightgrey", lw=0.3, alpha=0.3, zorder=1)
+
+cmap = plt.cm.viridis(np.linspace(0, 1, len(drivers)))
+for color, (gene, row) in zip(cmap, early_df_expr.loc[drivers, fates].iterrows()):
+    ax.plot(x, row.values, color=color, lw=1.2, alpha=0.9, zorder=2)
+
+ax.axhline(0, color="black", lw=0.8)
+for xi in x:
+    ax.axvline(xi, color="black", lw=0.8)
+ax.set_xticks(x, fates, rotation=30, ha="right")
+ax.set_ylabel("Correlation")
+ax.set_title(f"{len(drivers)} driver genes highlighted over {len(early_df_expr)} genes")
+
+plt.tight_layout()
+plt.savefig("parallel_coords_drivers.png", dpi=300, bbox_inches="tight")
+plt.show()
+```
+
 
