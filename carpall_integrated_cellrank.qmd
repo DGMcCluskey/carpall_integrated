@@ -84,10 +84,6 @@ g.plot_macrostate_composition(key="labels", figsize=(7, 4))
 ```
 
 ```{python}
-g.plot_coarse_T(annotate=False)
-```
-
-```{python}
 g.predict_terminal_states()
 g.plot_macrostates(which="terminal", legend_loc="right", s=50)
 ```
@@ -101,6 +97,10 @@ g.plot_macrostates(which="terminal", s=50)
 ```{python}
 g.set_initial_states(states=["Early: CD8 TCM"])
 g.plot_macrostates(which="initial", s=50)
+```
+
+```{python}
+plt.close("all")
 ```
 
 ```{python}
@@ -131,13 +131,8 @@ cr.pl.circular_projection(carpall, keys=["labels"], legend_loc="right")
 cr.pl.aggregate_fate_probabilities(
     carpall,
     mode="violin", size = 0,
-    lineages=["Late: DN T"],
+    lineages=["Mid: DN T"],
     cluster_key="labels")
-```
-
-```{python}
-cohort1 = carpall[carpall.obs["study"].isin(["carpall_one"])].copy()
-cohort3 = carpall[carpall.obs["study"].isin(["carpall_three"])].copy()
 ```
 
 ```{python}
@@ -184,17 +179,6 @@ plt.savefig(
 )
 
 plt.show()
-```
-
-```{python}
-plt.figure()
-cr.pl.aggregate_fate_probabilities(
-    carpall,
-    mode="heatmap",
-    lineages=["Early: CD8 TCM/TEM", "Early: CD8 TEMRA", "Mid: CD8 TEM", "Late: DN T"],
-    cluster_key="labels")
-
-plt.savefig("cellrank_fates_heatmap.png", dpi=300)
 ```
 
 ```{python}
@@ -261,15 +245,46 @@ early_df_expr = early_df_expr.reset_index()
 ```
 
 ```{python}
-candidate_drivers = early_df_expr[
-    (early_df_expr["Late: DN T_corr"] > 0.1) &
-    (early_df_expr["Early: CD8 TCM/TEM_corr"] < -0.05) &
-    (early_df_expr["Mid: CD8 TEM_corr"] < -0.05) &
-    (early_df_expr["Early: CD8 TEMRA_corr"] < -0.05)
+dn_t_strongest_drivers = early_df_expr[(early_df_expr["Late: DN T_corr"] > 0.3)]
+```
+
+```{python}
+candidate_drivers_pos = early_df_expr[
+    (early_df_expr["Late: DN T_corr"] > 0.25) &
+    (early_df_expr["Early: CD8 TCM/TEM_corr"] < 0) &
+    (early_df_expr["Mid: CD8 TEM_corr"] < 0) &
+    (early_df_expr["Early: CD8 TEMRA_corr"] < 0)
 ]
-candidate_drivers = candidate_drivers.reset_index()
-candidate_names = list(candidate_drivers["index"])
-candidate_names
+candidate_drivers_pos = candidate_drivers_pos.reset_index()
+candidate_names_pos = list(candidate_drivers_pos["index"])
+candidate_names_pos
+```
+
+```{python}
+candidate_drivers_pos["index"].to_csv("persistence_drivers_0.25correlation.csv")
+```
+
+```{python}
+candidate_drivers_neg = early_df_expr[
+    (early_df_expr["Late: DN T_corr"] < -0.2) &
+    (early_df_expr["Early: CD8 TCM/TEM_corr"] > 0) &
+    (early_df_expr["Mid: CD8 TEM_corr"] > 0) &
+    (early_df_expr["Early: CD8 TEMRA_corr"] > 0)
+]
+candidate_drivers_neg = candidate_drivers_neg.reset_index()
+candidate_names_neg = list(candidate_drivers_neg["index"])
+candidate_names_neg
+```
+
+# candidate_drivers df contains incredibly small p values, which when viewed in positron, freaks out the histogram generator (https://github.com/posit-dev/positron/pull/16769), using huge RAM and crashes python, so only keeping the correlation columns before viewing
+```{python}
+gene_col = "index" if "index" in candidate_drivers.columns else candidate_drivers.columns[0]
+
+corr_cols = [c for c in candidate_drivers.columns if c.endswith("_corr")]
+candidate_drivers_corr = candidate_drivers[[gene_col] + corr_cols].rename(columns={gene_col: "gene"})
+
+print(candidate_drivers_corr.shape)
+print(candidate_drivers_corr.to_string())
 ```
 
 ```{python}
@@ -418,7 +433,7 @@ late = "Late: DN T_corr"
 others = [f for f in fates if f != late]
 
 # Drivers: positive with Late, negative with every other fate
-drivers = early_df_expr.index[(early_df_expr[late] > 0.1) & (early_df_expr[others] < -0.05).all(axis=1)]
+drivers = early_df_expr.index[(early_df_expr[late] > 0.3) & (early_df_expr[others] < -0).all(axis=1)]
 print(len(drivers), "drivers")
 
 bg = early_df_expr.drop(index=drivers)

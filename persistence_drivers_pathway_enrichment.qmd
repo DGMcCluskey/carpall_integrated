@@ -1,0 +1,39 @@
+---
+title: "Untitled"
+format: html
+---
+
+
+```{r}
+library(dplyr)
+library(clusterProfiler)
+library(org.Hs.eg.db)
+library(ReactomePA)
+library(enrichplot)
+library(stringr)
+library(ggplot2)
+library(viridis)
+library(RColorBrewer)
+```
+
+```{r}
+genes <- read.csv("persistence_drivers_0.2correlation.csv")
+```
+
+```{r}
+gene_conv <- bitr(
+    genes$index,
+    fromType = "SYMBOL",
+    toType = "ENTREZID",
+    OrgDb = org.Hs.eg.db
+  )
+```
+
+```{r}
+res <- enrichPathway(gene_conv$ENTREZID, readable = TRUE)
+```
+
+```{r}
+pathways <- res@result
+pathways <-filter(pathways, p.adjust < 0.05)
+```
