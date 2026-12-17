@@ -17,12 +17,13 @@ library(RColorBrewer)
 ```
 
 ```{r}
-genes <- read.csv("persistence_drivers_0.2correlation.csv")
+genes <- read.csv("candidate_driver_genes.csv")
+genes <- genes$index
 ```
 
 ```{r}
 gene_conv <- bitr(
-    genes$index,
+    genes,
     fromType = "SYMBOL",
     toType = "ENTREZID",
     OrgDb = org.Hs.eg.db
@@ -30,10 +31,65 @@ gene_conv <- bitr(
 ```
 
 ```{r}
-res <- enrichPathway(gene_conv$ENTREZID, readable = TRUE)
+res <- enrichPathway(gene_conv$ENTREZID, readable = TRUE, pvalueCutoff = 0.1)
+head(res)
 ```
 
 ```{r}
 pathways <- res@result
-pathways <-filter(pathways, p.adjust < 0.05)
+pathways <- filter(pathways, p.adjust < 0.05)
+reactome_res <- pathways[, c(2,9)]
+```
+
+```{r}
+p <- ggplot(pathways, aes(x= -log10(p.adjust), y = reorder(Description, -log10(p.adjust)), fill=Count))+geom_col()+theme_bw()+geom_vline(xintercept = -log10(0.05), linetype = "dashed")+scale_fill_viridis()+theme(axis.text = element_text(size = 12,colour="black"))+ylab(NULL)
+p
+ggsave(plot=, filename = "persistence_driver_genes_reactome_enrichment.png", dpi=300, height = 5, width = 10)
+```
+
+```{r}
+genes <- gene_conv$ENTREZID
+```
+
+```{r}
+ego <- enrichGO(gene          = genes,,
+                OrgDb         = org.Hs.eg.db,
+                ont           = "ALL",
+                pAdjustMethod = "BH",
+                pvalueCutoff  = 0.05,
+        readable      = TRUE)
+head(ego)
+ego <- simplify(ego)
+```
+
+```{r}
+go_pathways <- ego@result
+```
+
+```{r}
+p <- ggplot(go_pathways, aes(x= -log10(p.adjust), y = reorder(Description, -log10(p.adjust)), fill=GeneRatio))+geom_col()+theme_bw()+geom_vline(xintercept = -log10(0.05), linetype = "dashed")+scale_fill_manual(values = c("indianred2", "red", "darkred"))+theme(axis.text = element_text(size = 12,colour="black"))+ylab(NULL)
+p
+ggsave(plot=, filename = "persistence_driver_genes_go_enrichment.png", dpi=300, height = 5, width = 10)
+```
+
+```{r}
+ekegg <- enrichKEGG(gene = genes,
+                pAdjustMethod = "BH",
+                pvalueCutoff  = 0.05)
+head(ekegg)
+kegg_res <- ekegg@result
+```
+
+```{r}
+reactome_pathways <- pathways[,c(2,9)]
+reactome_pathways$database <- "Reactome"
+reactome_pathways <- reactome_pathways %>% arrange(p.adjust) %>% slice_head(n=10)
+go_pathways <- go_pathways[,c(3,9)]
+go_pathways$database <- "GO"
+go_pathways <- go_pathways %>% arrange(p.adjust) %>% slice_head(n=10)
+go_pathways <- filter(go_pathways, p.adjust < 0.05)
+kegg_pathways <- kegg_res[,c(4,11)]
+kegg_pathways$database <- "KEGG"
+kegg_pathways <- kegg_pathways %>% arrange(p.adjust) %>% slice_head(n=10)
+kegg_pathways <- filter(kegg_pathways, p.adjust < 0.05)
 ```
